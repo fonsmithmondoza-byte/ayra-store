@@ -55,6 +55,7 @@ export const AffiliateProfile = `
       <div class="aff-card"><div class="aff-card-title">Intro</div><div id="introBio" style="font-size:14px; line-height:1.5;"></div><div id="affLinkDisplay" style="color:#0a1f60; font-weight:700; font-size:12px; word-break:break-all; margin-top:8px;"></div><div id="photosGrid" style="display:grid; grid-template-columns:repeat(3,1fr); gap:4px; margin-top:12px;"></div></div>
     </div>
     <div>
+      <div id="debugBox" style="background:#fffbeb; border:1px dashed #facc15; padding:10px; border-radius:8px; font-size:12px; margin-bottom:12px;">Loading debug...</div>
       <div class="aff-card"><div class="aff-card-title">Stories</div><div id="storiesBar" class="story-bar"></div></div>
       <div class="aff-card" style="margin-top:16px;"><div class="post-create"><img id="postAvatar" src="" style="width:40px; height:40px; border-radius:50%;" /><input id="postInput" placeholder="Whats on your mind?" readonly style="cursor:pointer;" /></div><div style="display:flex; margin-top:12px; border-top:1px solid #e4e6eb; padding-top:8px;"><div id="postPhotoBtn" class="post-act">Photo/Video</div><div id="postProductBtn" class="post-act">Attach Product</div></div></div>
       <div id="postsFeed" style="margin-top:16px;"></div>
@@ -98,7 +99,12 @@ export function initAffiliateProfile(){
   ;( $('postAvatar') as HTMLImageElement).src = profile.avatar
   ;( $('postInput') as HTMLInputElement).placeholder = "Whats on your mind, " + profile.name + "?"
 
-  function saveProfile(){ localStorage.setItem('ayra_profile', JSON.stringify(profile)) }
+  function saveProfile(){
+    try{ localStorage.setItem('ayra_profile', JSON.stringify(profile)) }catch(e){}
+    const existingUser = JSON.parse(localStorage.getItem('ayra_user') || 'null') || {}
+    const updatedUser = { ...existingUser, name: profile.name, photo: profile.avatar, avatar: profile.avatar, email: existingUser.email || profile.name }
+    try{ localStorage.setItem('ayra_user', JSON.stringify(updatedUser)) }catch(e){}
+  }
 
   $('editCoverBtn').addEventListener('click', function(){ $('coverInput').click() })
   $('coverInput').addEventListener('change', function(e: any){
@@ -148,7 +154,7 @@ export function initAffiliateProfile(){
   var stories: any[] = JSON.parse(localStorage.getItem('ayra_stories') || '[]')
   var now = Date.now()
   stories = stories.filter(function(s: any){ return now - s.time < 24*60*60*1000 })
-  localStorage.setItem('ayra_stories', JSON.stringify(stories))
+  try{ localStorage.setItem('ayra_stories', JSON.stringify(stories)) }catch(e){}
 
   function renderStories(){
     var bar = $('storiesBar')
@@ -158,7 +164,6 @@ export function initAffiliateProfile(){
     }
     html += '<div class="story-item" style="display:flex; align-items:center; justify-content:center; background:#e4e6eb;"><b>Travel</b></div><div class="story-item" style="display:flex; align-items:center; justify-content:center; background:#fffbeb;"><b>Tips</b></div><div class="story-item" style="display:flex; align-items:center; justify-content:center; background:#f0fdf4;"><b>Products</b></div>'
     bar.innerHTML = html
-
     var createCard = document.getElementById('createStoryCard')
     if(createCard){
       createCard.addEventListener('click', function(){
@@ -168,7 +173,7 @@ export function initAffiliateProfile(){
           var r2 = new FileReader()
           r2.onload = function(ev: any){
             stories.unshift({ image: ev.target.result, label: 'My Story', time: Date.now() })
-            localStorage.setItem('ayra_stories', JSON.stringify(stories))
+            try{ localStorage.setItem('ayra_stories', JSON.stringify(stories)) }catch(e){}
             renderStories()
           }
           r2.readAsDataURL(file)
@@ -192,19 +197,56 @@ export function initAffiliateProfile(){
   var attachedProduct: any = null
   var modalImage: string | null = null
 
-  function savePosts(){ localStorage.setItem('ayra_posts', JSON.stringify(posts)) }
+  function savePosts(){ try{ localStorage.setItem('ayra_posts', JSON.stringify(posts)) }catch(e){ alert('Storage full - delete some old posts/photos') } }
+
+  // CHECK ALL POSSIBLE KEYS - Dashboard might save under a different name
+  function getAllProducts(){
+    const keys = ['ayra_products','seller_products','my_products','products','ayra_seller_products','sellerProducts']
+    let all: any[] = []
+    let found: string[] = []
+    for(const k of keys){
+      try{
+        const arr = JSON.parse(localStorage.getItem(k) || '[]')
+        if(Array.isArray(arr) && arr.length > 0){ found.push(k + '=' + arr.length); all = all.concat(arr) }
+      }catch(e){}
+    }
+    return { all, found }
+  }
+
+  function getDisplayPosts(){
+    const { all: products, found } = getAllProducts()
+    const debug = $('debugBox')
+    if(debug) debug.innerHTML = 'DEBUG: products found: ' + (found.join(', ') || 'NONE') + ' | posts in ayra_posts: ' + posts.length + ' | total to show: ' + (posts.length + products.filter((prod:any) => !posts.find((p:any) => String(p.productId) === String(prod.id) || (p.product && p.product.name === prod.name))).length) + '<br><span style="color:#888;">If products = NONE, you added product on a different site / browser (localhost vs vercel). Add product again on THIS same URL.</span>'
+    const all = [...posts]
+    for(const prod of products){
+      const exists = all.find((p:any) => String(p.productId) === String(prod.id) || (p.product && p.product.name === prod.name && Number(p.product.price) === Number(prod.price)))
+      if(!exists){
+        all.unshift({
+          text: '🛍️ New Product: ' + prod.name + ' - ' + Number(prod.price).toLocaleString() + ' FCFA',
+          image: prod.image,
+          product: { name: prod.name, image: prod.image, price: prod.price, affLink: affLink + '&product=' + prod.id },
+          productId: prod.id,
+          time: prod.createdAt ? new Date(prod.createdAt).getTime() : Date.now(),
+          likes: 0, liked: false, shares: 0, comments: []
+        })
+      }
+    }
+    all.sort((a:any,b:any) => (b.time||0) - (a.time||0))
+    return all
+  }
 
   function renderPosts(){
+    var displayPosts = getDisplayPosts()
     var feed = $('postsFeed')
     var photosGrid = $('photosGrid')
-    if(posts.length===0){
-      feed.innerHTML = '<div style="background:#fff; padding:40px; border-radius:8px; text-align:center; color:#65676b;">No posts yet</div>'
+    if(displayPosts.length===0){
+      feed.innerHTML = '<div style="background:#fff; padding:40px; border-radius:8px; text-align:center; color:#65676b;">No posts yet<br><span style="font-size:12px;">Add a product in Dashboard on THIS same URL - it will appear here</span></div>'
       photosGrid.innerHTML = ''
       return
     }
     var out = ''
-    for(var i=0;i<posts.length;i++){
-      var p = posts[i]
+    for(var i=0;i<displayPosts.length;i++){
+      var p = displayPosts[i]
       out += '<div class="post-card">'
       out += '<div style="padding:12px 16px; display:flex; gap:10px; align-items:center;"><img src="' + profile.avatar + '" style="width:40px; height:40px; border-radius:50%;" /><div><div style="font-weight:700; font-size:14px;">' + profile.name + '</div><div style="font-size:11px; color:#65676b;">' + new Date(p.time).toLocaleString() + '</div></div></div>'
       if(p.text){ out += '<div style="padding:0 16px 12px; font-size:15px;">' + p.text + '</div>' }
@@ -223,22 +265,20 @@ export function initAffiliateProfile(){
       out += '</div>'
     }
     feed.innerHTML = out
-
     var imgs = ''
-    for(var j=0;j<posts.length;j++){ if(posts[j].image && j<9){ imgs += '<img src="' + posts[j].image + '" style="width:100%; aspect-ratio:1; object-fit:cover; border-radius:6px;" />' } }
+    for(var j=0;j<displayPosts.length;j++){ if(displayPosts[j].image && j<9){ imgs += '<img src="' + displayPosts[j].image + '" style="width:100%; aspect-ratio:1; object-fit:cover; border-radius:6px;" />' } }
     photosGrid.innerHTML = imgs
-
     feed.querySelectorAll('.like-btn').forEach(function(el: any){
       el.addEventListener('click', function(){
-        var idx = Number(el.getAttribute('data-idx')); var post = posts[idx]
+        var idx = Number(el.getAttribute('data-idx')); var post = displayPosts[idx]
         if(post.liked){ post.likes--; post.liked=false } else { post.likes = (post.likes||0)+1; post.liked=true }
-        savePosts(); renderPosts()
+        posts = displayPosts; savePosts(); renderPosts()
       })
     })
     feed.querySelectorAll('.share-btn').forEach(function(el: any){
       el.addEventListener('click', function(){
-        var idx = Number(el.getAttribute('data-idx')); posts[idx].shares = (posts[idx].shares||0)+1; savePosts(); renderPosts()
-        var link = posts[idx].product ? posts[idx].product.affLink : affLink
+        var idx = Number(el.getAttribute('data-idx')); displayPosts[idx].shares = (displayPosts[idx].shares||0)+1; posts = displayPosts; savePosts(); renderPosts()
+        var link = displayPosts[idx].product ? displayPosts[idx].product.affLink : affLink
         navigator.clipboard.writeText(link); alert('Affiliate link copied!')
       })
     })
@@ -246,7 +286,7 @@ export function initAffiliateProfile(){
       el.addEventListener('keydown', function(ev: KeyboardEvent){
         if(ev.key==='Enter'){
           var idx = Number(el.getAttribute('data-idx')); var text = (el as HTMLInputElement).value.trim(); if(!text) return
-          posts[idx].comments = posts[idx].comments || []; posts[idx].comments.push({ name: profile.name, text: text }); (el as HTMLInputElement).value=''; savePosts(); renderPosts()
+          displayPosts[idx].comments = displayPosts[idx].comments || []; displayPosts[idx].comments.push({ name: profile.name, text: text }); (el as HTMLInputElement).value=''; posts = displayPosts; savePosts(); renderPosts()
         }
       })
     })
@@ -267,7 +307,6 @@ export function initAffiliateProfile(){
   $('postInput').addEventListener('click', openPostModal)
   $('postPhotoBtn').addEventListener('click', openPostModal)
   $('closePostModal').addEventListener('click', closePostModal)
-
   $('modalAddPhoto').addEventListener('click', function(){ $('modalFileInput').click() })
   $('modalFileInput').addEventListener('change', function(e: any){
     var file = e.target.files[0]; if(!file) return
@@ -279,25 +318,37 @@ export function initAffiliateProfile(){
     }
     r.readAsDataURL(file)
   })
-
   function pickProduct(){
-    fetch('/products.json').then(function(res){ return res.json() }).then(function(prods: any[]){
+    const myProducts = getAllProducts().all
+    if(myProducts.length > 0){
       var list = ''
-      for(var i=0;i<Math.min(10, prods.length);i++){ list += i + ': ' + prods[i].name + '\n' }
-      var choice = prompt('Enter product number 0-' + (prods.length-1) + ':\n' + list)
+      for(var i=0;i<myProducts.length;i++){ list += i + ': ' + myProducts[i].name + ' - ' + Number(myProducts[i].price).toLocaleString() + ' FCFA [MY PRODUCT]\n' }
+      var choice = prompt('Choose YOUR product:\n' + list)
       if(choice===null) return
       var idx = Number(choice)
-      if(isNaN(idx) || !prods[idx]){ alert('Invalid'); return }
-      var prod = prods[idx]
-      var price = prod.price < 5000 ? prod.price*650 : prod.price
-      attachedProduct = { name: prod.name, image: prod.image, price: price, affLink: affLink + '&product=' + prod.id }
+      if(isNaN(idx) || !myProducts[idx]){ alert('Invalid'); return }
+      var prod = myProducts[idx]
+      attachedProduct = { name: prod.name, image: prod.image, price: prod.price, affLink: affLink + '&product=' + prod.id }
       $('attachedProduct').style.display='block'
-      $('attachedProduct').innerHTML = '<div style="display:flex; gap:8px; align-items:center;"><img src="' + prod.image + '" style="width:50px; height:50px; object-fit:contain; background:#fff; border-radius:6px;" /><div><b>' + prod.name + '</b><br/><span style="color:#0a1f60; font-weight:800;">' + Number(price).toLocaleString() + ' FCFA</span></div></div>'
+      $('attachedProduct').innerHTML = '<div style="display:flex; gap:8px; align-items:center;"><img src="' + prod.image + '" style="width:50px; height:50px; object-fit:contain; background:#fff; border-radius:6px;" /><div><b>' + prod.name + '</b><br/><span style="color:#0a1f60; font-weight:800;">' + Number(prod.price).toLocaleString() + ' FCFA</span></div></div>'
+      return
+    }
+    fetch('/products.json').then(function(res){ return res.json() }).then(function(prods: any[]){
+      var list2 = ''
+      for(var i2=0;i2<Math.min(10, prods.length);i2++){ list2 += i2 + ': ' + prods[i2].name + '\n' }
+      var choice2 = prompt('Enter product number 0-' + (prods.length-1) + ':\n' + list2)
+      if(choice2===null) return
+      var idx2 = Number(choice2)
+      if(isNaN(idx2) || !prods[idx2]){ alert('Invalid'); return }
+      var prod2 = prods[idx2]
+      var price = prod2.price < 5000 ? prod2.price*650 : prod2.price
+      attachedProduct = { name: prod2.name, image: prod2.image, price: price, affLink: affLink + '&product=' + prod2.id }
+      $('attachedProduct').style.display='block'
+      $('attachedProduct').innerHTML = '<div style="display:flex; gap:8px; align-items:center;"><img src="' + prod2.image + '" style="width:50px; height:50px; object-fit:contain; background:#fff; border-radius:6px;" /><div><b>' + prod2.name + '</b><br/><span style="color:#0a1f60; font-weight:800;">' + Number(price).toLocaleString() + ' FCFA</span></div></div>'
     })
   }
   $('postProductBtn').addEventListener('click', function(){ openPostModal(); setTimeout(pickProduct, 200) })
   $('modalAddProduct').addEventListener('click', pickProduct)
-
   $('publishPostBtn').addEventListener('click', function(){
     var text = ( $('modalText') as HTMLTextAreaElement).value.trim()
     if(!text && !modalImage && !attachedProduct){ alert('Write something'); return }
@@ -307,7 +358,6 @@ export function initAffiliateProfile(){
     renderPosts()
     closePostModal()
   })
-
   $('addStoryBtn').addEventListener('click', function(){
     var el = document.getElementById('createStoryCard')
     if(el) el.click()

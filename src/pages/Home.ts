@@ -33,7 +33,7 @@ export const Home = `
   <nav id="desktopNav" style="display:flex; align-items:center; gap:32px; font-size:13px; font-weight:600; flex:1; justify-content:center;">
     <a href="#" style="color:#111; text-decoration:none; border-bottom:2px solid #111; padding-bottom:3px;">Home</a>
     <a href="#" id="nav-market" style="color:#6b7280; text-decoration:none; cursor:pointer;">Marketplace</a>
-    <a href="#dashboard" id="nav-sell" style="color:#6b7280; text-decoration:none; display:none;">Sell a Product</a>
+    <a href="#seller-dashboard" id="nav-sell" style="color:#6b7280; text-decoration:none; display:none;">Sell a Product</a>
     <a href="#" style="color:#6b7280; text-decoration:none;">Affiliate</a>
     <a href="#" style="color:#6b7280; text-decoration:none;">About</a>
   </nav>
@@ -111,7 +111,10 @@ export const Home = `
   </div>
   <div style="padding:16px;">
     <div style="background:#f1f5f9; padding:12px; border-radius:10px; display:flex; gap:10px; align-items:center; margin-bottom:14px;">
-      <div style="width:42px; height:42px; background:#0f172a; border-radius:50%; color:#fff; display:flex; align-items:center; justify-content:center; font-weight:900;">A</div>
+      <div style="position:relative; width:42px; height:42px; flex-shrink:0;">
+        <img id="drawerAvatarImg" src="" style="width:42px; height:42px; border-radius:50%; object-fit:cover; display:none;" />
+        <div id="drawerAvatarLetter" style="width:42px; height:42px; background:#0f172a; border-radius:50%; color:#fff; display:flex; align-items:center; justify-content:center; font-weight:900;">A</div>
+      </div>
       <div><div id="drawerUserName" style="font-weight:800; font-size:14px;">Guest</div><div style="font-size:11px; color:#64748b;">Affiliate Member</div></div>
     </div>
     <div style="display:flex; flex-direction:column; gap:4px;">
@@ -139,16 +142,19 @@ export function initHome(){
   const prodEl = document.getElementById('products')!
   const cartCount = document.getElementById('cart-count')!
   const user = JSON.parse(localStorage.getItem('ayra_user')||'null')
+  const profile = JSON.parse(localStorage.getItem('ayra_profile')||'null')
+  const displayName = profile?.name || user?.name || user?.email || ''
+  const displayAvatar = profile?.avatar || user?.photo || user?.avatar || ''
 
   const loginLink = document.getElementById('loginLink')
   const registerLink = document.getElementById('registerLink')
   const userBox = document.getElementById('userBox')
   const navSell = document.getElementById('nav-sell')
 
-  if(user){
+  if(user || profile){
     if(loginLink) loginLink.style.display='none'
     if(registerLink) registerLink.style.display='none'
-    if(userBox){ userBox.style.display='inline'; userBox.textContent = 'Hi, ' + (user.name||user.email) }
+    if(userBox){ userBox.style.display='inline'; userBox.textContent = 'Hi, ' + (displayName || user?.email) }
     if(navSell) navSell.style.display='inline'
   }else{
     if(navSell) navSell.style.display='none'
@@ -238,6 +244,8 @@ export function initHome(){
   const affText = document.getElementById('affLinkText')
   const logoutBtn = document.getElementById('drawerLogout')
   const loginBtnDrawer = document.getElementById('drawerLogin')
+  const drawerAvatarImg = document.getElementById('drawerAvatarImg') as HTMLImageElement | null
+  const drawerAvatarLetter = document.getElementById('drawerAvatarLetter')
 
   function openDrawer(){ if(drawer) drawer.style.right='0'; if(overlay) overlay.style.display='block'; }
   function closeDrawer(){ if(drawer) drawer.style.right='-100%'; if(overlay) overlay.style.display='none'; }
@@ -246,16 +254,25 @@ export function initHome(){
   close?.addEventListener('click', closeDrawer)
   overlay?.addEventListener('click', closeDrawer)
 
-  if(user){
-    if(drawerName) drawerName.textContent = user.name || user.email || 'fonsmithmondoza'
+  if(user || profile){
+    if(drawerName) drawerName.textContent = displayName || 'Guest'
     if(affText){
-      const ref = (user.name || user.email || 'fonsmithmondoza').toString().replace(/\s+/g,'').toLowerCase()
+      const ref = (displayName || 'guest').toString().replace(/\s+/g,'').toLowerCase()
       affText.textContent = 'https://ayra-store.vercel.app/?ref=' + ref
+    }
+    if(displayAvatar){
+      if(drawerAvatarImg){ drawerAvatarImg.src = displayAvatar; drawerAvatarImg.style.display='block' }
+      if(drawerAvatarLetter) drawerAvatarLetter.style.display='none'
+    } else {
+      if(drawerAvatarImg) drawerAvatarImg.style.display='none'
+      if(drawerAvatarLetter){ drawerAvatarLetter.style.display='flex'; drawerAvatarLetter.textContent = (displayName || 'A').charAt(0).toUpperCase() }
     }
     if(logoutBtn) logoutBtn.style.display='block'
     if(loginBtnDrawer) loginBtnDrawer.style.display='none'
   }else{
     if(drawerName) drawerName.textContent = 'Guest'
+    if(drawerAvatarImg) drawerAvatarImg.style.display='none'
+    if(drawerAvatarLetter){ drawerAvatarLetter.style.display='flex'; drawerAvatarLetter.textContent = 'A' }
     if(logoutBtn) logoutBtn.style.display='none'
     if(loginBtnDrawer) loginBtnDrawer.style.display='block'
   }
@@ -271,13 +288,12 @@ export function initHome(){
     location.reload()
   })
 
-  // FIXED: NOW OPENS AFFILIATE PROFILE
   document.querySelectorAll('.drawer-link').forEach(el=>{
     el.addEventListener('click', ()=>{
       const go = (el as HTMLElement).getAttribute('data-go')
       closeDrawer()
       if(go==='home'){ location.hash=''; window.scrollTo({top:0, behavior:'smooth'}) }
-      if(go==='dashboard') location.hash='#dashboard'
+      if(go==='dashboard') location.hash='#seller-dashboard'
       if(go==='profile') location.hash='#affiliate-profile'
       if(go==='wallet') location.hash='#affiliate-profile'
       if(go==='settings') location.hash='#affiliate-profile'
