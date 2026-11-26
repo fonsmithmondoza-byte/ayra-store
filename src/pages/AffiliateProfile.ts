@@ -1,29 +1,40 @@
 export const AffiliateProfile = `
 <style>
 .aff-wrap{font-family:Inter,sans-serif; background:#f0f2f5; min-height:100vh;}
-.aff-cover{position:relative; height:380px; background:#e4e6eb; overflow:hidden;}
+.aff-cover{position:relative; height:380px; background:#e4e6eb; overflow:hidden; max-width:1250px; margin:0 auto;}
 .aff-cover img{width:100%; height:100%; object-fit:cover;}
 .aff-cover-btn{position:absolute; right:16px; bottom:16px; background:#fff; border:none; padding:8px 12px; border-radius:6px; font-weight:700; font-size:12px; cursor:pointer; box-shadow:0 2px 8px rgba(0,0,0,.15);}
 .aff-profile-row{background:#fff; box-shadow:0 1px 2px rgba(0,0,0,.1); padding:0 4%;}
-.aff-avatar-wrap{position:relative; width:168px; height:168px; margin-top:-80px; border:4px solid #fff; border-radius:50%; background:#fff; overflow:hidden;}
+.aff-avatar-wrap{position:relative; width:168px; height:168px; margin-top:-80px; border:4px solid #fff; border-radius:50%; background:#fff; overflow:hidden; flex-shrink:0;}
 .aff-avatar-wrap img{width:100%; height:100%; object-fit:cover;}
 .aff-avatar-cam{position:absolute; right:8px; bottom:8px; width:36px; height:36px; background:#e4e6eb; border-radius:50%; display:flex; align-items:center; justify-content:center; cursor:pointer; font-size:18px;}
 .aff-name{font-size:32px; font-weight:800; margin:12px 0 4px;}
-.aff-bio{color:#65676b; font-size:15px; max-width:500px; line-height:1.4;}
-.aff-body{display:grid; grid-template-columns:360px 1fr; gap:16px; padding:16px 4%; max-width:1250px; margin:0 auto;}
-.aff-card{background:#fff; border-radius:8px; box-shadow:0 1px 2px rgba(0,0,0,.1); padding:16px;}
+.aff-bio{color:#65676b; font-size:15px; max-width:600px; line-height:1.4;}
+.aff-body{max-width:900px; margin:0 auto; padding:16px; display:flex; flex-direction:column; gap:16px;}
+.aff-card{background:#fff; border-radius:10px; box-shadow:0 1px 2px rgba(0,0,0,.1); padding:16px;}
 .aff-card-title{font-weight:800; font-size:17px; margin-bottom:12px;}
-.story-bar{display:flex; gap:10px; overflow-x:auto;}
-.story-item{min-width:112px; height:198px; border-radius:10px; position:relative; overflow:hidden; cursor:pointer; background:#f0f2f5; border:1px solid #ddd;}
+.story-bar{display:grid; grid-template-columns:repeat(4,1fr); gap:12px;}
+.story-item{width:100%; height:260px; border-radius:12px; position:relative; overflow:hidden; cursor:pointer; background:#f0f2f5; border:1px solid #ddd;}
 .story-item img{width:100%; height:100%; object-fit:cover;}
-.story-label{position:absolute; bottom:6px; left:6px; right:6px; color:#fff; font-weight:700; font-size:12px; text-shadow:0 1px 4px rgba(0,0,0,.8);}
+.story-label{position:absolute; bottom:8px; left:8px; right:8px; color:#fff; font-weight:700; font-size:13px; text-shadow:0 1px 4px rgba(0,0,0,.8);}
 .post-create{display:flex; gap:10px; align-items:center;}
 .post-create input{flex:1; background:#f0f2f5; border:none; border-radius:20px; padding:10px 14px; font-size:14px; outline:none;}
 .post-act{flex:1; display:flex; justify-content:center; gap:6px; padding:8px; border-radius:6px; cursor:pointer; font-weight:600; font-size:13px; color:#65676b;}
-.post-card{background:#fff; border-radius:8px; box-shadow:0 1px 2px rgba(0,0,0,.1); overflow:hidden; margin-bottom:16px;}
+.post-card{background:#fff; border-radius:10px; box-shadow:0 1px 2px rgba(0,0,0,.1); overflow:hidden; margin-bottom:16px;}
 .modal-bg{position:fixed; top:0; left:0; width:100%; height:100vh; background:rgba(255,255,255,.8); z-index:10000; display:none; align-items:center; justify-content:center;}
 .modal-box{background:#fff; width:500px; max-width:92vw; border-radius:8px; box-shadow:0 8px 30px rgba(0,0,0,.25); overflow:hidden;}
-@media(max-width:900px){.aff-body{grid-template-columns:1fr; padding:12px 2%;}.aff-avatar-wrap{width:120px; height:120px; margin-top:-60px;}.aff-name{font-size:24px;}.aff-cover{height:220px;}}
+@media(max-width:900px){
+  .aff-body{padding:12px;}
+  .aff-avatar-wrap{width:120px; height:120px; margin-top:-60px;}
+  .aff-name{font-size:24px;}
+  .aff-cover{height:220px;}
+  .story-bar{grid-template-columns:repeat(2,1fr); gap:10px;}
+  .story-item{height:210px;}
+}
+@media(max-width:420px){
+  .story-bar{grid-template-columns:repeat(2,1fr); gap:8px;}
+  .story-item{height:180px; border-radius:10px;}
+}
 </style>
 
 <div class="aff-wrap">
@@ -51,15 +62,9 @@ export const AffiliateProfile = `
     </div>
   </div>
   <div class="aff-body">
-    <div>
-      <div class="aff-card"><div class="aff-card-title">Intro</div><div id="introBio" style="font-size:14px; line-height:1.5;"></div><div id="affLinkDisplay" style="color:#0a1f60; font-weight:700; font-size:12px; word-break:break-all; margin-top:8px;"></div><div id="photosGrid" style="display:grid; grid-template-columns:repeat(3,1fr); gap:4px; margin-top:12px;"></div></div>
-    </div>
-    <div>
-      <div id="debugBox" style="background:#fffbeb; border:1px dashed #facc15; padding:10px; border-radius:8px; font-size:12px; margin-bottom:12px;">Loading debug...</div>
       <div class="aff-card"><div class="aff-card-title">Stories</div><div id="storiesBar" class="story-bar"></div></div>
-      <div class="aff-card" style="margin-top:16px;"><div class="post-create"><img id="postAvatar" src="" style="width:40px; height:40px; border-radius:50%;" /><input id="postInput" placeholder="Whats on your mind?" readonly style="cursor:pointer;" /></div><div style="display:flex; margin-top:12px; border-top:1px solid #e4e6eb; padding-top:8px;"><div id="postPhotoBtn" class="post-act">Photo/Video</div><div id="postProductBtn" class="post-act">Attach Product</div></div></div>
-      <div id="postsFeed" style="margin-top:16px;"></div>
-    </div>
+      <div class="aff-card"><div class="post-create"><img id="postAvatar" src="" style="width:40px; height:40px; border-radius:50%;" /><input id="postInput" placeholder="Whats on your mind?" readonly style="cursor:pointer;" /></div><div style="display:flex; margin-top:12px; border-top:1px solid #e4e6eb; padding-top:8px;"><div id="postPhotoBtn" class="post-act">Photo/Video</div><div id="postProductBtn" class="post-act">Attach Product</div></div></div>
+      <div id="postsFeed"></div>
   </div>
 </div>
 
@@ -92,8 +97,6 @@ export function initAffiliateProfile(){
 
   $('profileName').textContent = profile.name
   $('profileBio').textContent = profile.bio
-  $('introBio').textContent = profile.bio
-  $('affLinkDisplay').textContent = affLink
   ;( $('coverImg') as HTMLImageElement).src = profile.cover
   ;( $('avatarImg') as HTMLImageElement).src = profile.avatar
   ;( $('postAvatar') as HTMLImageElement).src = profile.avatar
@@ -158,7 +161,7 @@ export function initAffiliateProfile(){
 
   function renderStories(){
     var bar = $('storiesBar')
-    var html = '<div id="createStoryCard" class="story-item" style="display:flex; flex-direction:column;"><div style="height:132px;"><img src="' + profile.avatar + '" style="width:100%; height:100%; object-fit:cover;" /></div><div style="padding:8px; text-align:center; font-size:12px; font-weight:700;">Create Story</div></div>'
+    var html = '<div id="createStoryCard" class="story-item" style="display:flex; flex-direction:column;"><div style="height:200px; flex:1;"><img src="' + profile.avatar + '" style="width:100%; height:100%; object-fit:cover;" /></div><div style="padding:10px; text-align:center; font-size:13px; font-weight:700; background:#fff;">Create Story</div></div>'
     for(var i=0;i<stories.length;i++){
       html += '<div class="story-item" data-story="' + i + '"><img src="' + stories[i].image + '" /><div class="story-label">' + (stories[i].label || 'My Story') + '</div></div>'
     }
@@ -199,7 +202,6 @@ export function initAffiliateProfile(){
 
   function savePosts(){ try{ localStorage.setItem('ayra_posts', JSON.stringify(posts)) }catch(e){ alert('Storage full - delete some old posts/photos') } }
 
-  // CHECK ALL POSSIBLE KEYS - Dashboard might save under a different name
   function getAllProducts(){
     const keys = ['ayra_products','seller_products','my_products','products','ayra_seller_products','sellerProducts']
     let all: any[] = []
@@ -214,9 +216,7 @@ export function initAffiliateProfile(){
   }
 
   function getDisplayPosts(){
-    const { all: products, found } = getAllProducts()
-    const debug = $('debugBox')
-    if(debug) debug.innerHTML = 'DEBUG: products found: ' + (found.join(', ') || 'NONE') + ' | posts in ayra_posts: ' + posts.length + ' | total to show: ' + (posts.length + products.filter((prod:any) => !posts.find((p:any) => String(p.productId) === String(prod.id) || (p.product && p.product.name === prod.name))).length) + '<br><span style="color:#888;">If products = NONE, you added product on a different site / browser (localhost vs vercel). Add product again on THIS same URL.</span>'
+    const { all: products } = getAllProducts()
     const all = [...posts]
     for(const prod of products){
       const exists = all.find((p:any) => String(p.productId) === String(prod.id) || (p.product && p.product.name === prod.name && Number(p.product.price) === Number(prod.price)))
@@ -238,10 +238,8 @@ export function initAffiliateProfile(){
   function renderPosts(){
     var displayPosts = getDisplayPosts()
     var feed = $('postsFeed')
-    var photosGrid = $('photosGrid')
     if(displayPosts.length===0){
       feed.innerHTML = '<div style="background:#fff; padding:40px; border-radius:8px; text-align:center; color:#65676b;">No posts yet<br><span style="font-size:12px;">Add a product in Dashboard on THIS same URL - it will appear here</span></div>'
-      photosGrid.innerHTML = ''
       return
     }
     var out = ''
@@ -265,9 +263,6 @@ export function initAffiliateProfile(){
       out += '</div>'
     }
     feed.innerHTML = out
-    var imgs = ''
-    for(var j=0;j<displayPosts.length;j++){ if(displayPosts[j].image && j<9){ imgs += '<img src="' + displayPosts[j].image + '" style="width:100%; aspect-ratio:1; object-fit:cover; border-radius:6px;" />' } }
-    photosGrid.innerHTML = imgs
     feed.querySelectorAll('.like-btn').forEach(function(el: any){
       el.addEventListener('click', function(){
         var idx = Number(el.getAttribute('data-idx')); var post = displayPosts[idx]
