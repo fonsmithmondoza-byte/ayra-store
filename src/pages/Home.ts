@@ -16,6 +16,8 @@ export const Home = `
   .hero-left{ min-width:100% !important; padding:28px 4% !important; }
   .hero-right{ min-width:100% !important; height:300px !important; }
 }
+.cat-card.active{ border:2px solid #111 !important; background:#111 !important; color:#fff !important; }
+.cat-card.active div{ color:#fff !important; }
 </style>
 
 <div style="font-family:Inter,sans-serif; background:#f8f9fb; color:#111; overflow-x:hidden;">
@@ -57,10 +59,10 @@ export const Home = `
 <div style="background:#fff; border-bottom:1px solid #e5e7eb; display:flex; align-items:center; gap:8px; padding:10px 4%; font-size:12px; font-weight:600; overflow-x:auto; white-space:nowrap;">
   <div style="background:#111; color:#fff; padding:7px 12px; border-radius:4px;">☰ All Categories ▾</div>
   <div style="display:flex; gap:6px; margin-left:8px;">
-    <span style="background:#f3f4f6; padding:6px 10px; border-radius:4px; font-size:11px;">Electronics</span>
-    <span style="background:#f3f4f6; padding:6px 10px; border-radius:4px; font-size:11px;">Fashion</span>
-    <span style="background:#f3f4f6; padding:6px 10px; border-radius:4px; font-size:11px;">Beauty</span>
-    <span style="background:#f3f4f6; padding:6px 10px; border-radius:4px; font-size:11px;">Phones</span>
+    <span class="top-cat" data-cat="Electronics" style="background:#f3f4f6; padding:6px 10px; border-radius:4px; font-size:11px; cursor:pointer;">Electronics</span>
+    <span class="top-cat" data-cat="Fashion" style="background:#f3f4f6; padding:6px 10px; border-radius:4px; font-size:11px; cursor:pointer;">Fashion</span>
+    <span class="top-cat" data-cat="Beauty" style="background:#f3f4f6; padding:6px 10px; border-radius:4px; font-size:11px; cursor:pointer;">Beauty</span>
+    <span class="top-cat" data-cat="Phones" style="background:#f3f4f6; padding:6px 10px; border-radius:4px; font-size:11px; cursor:pointer;">Phones</span>
   </div>
 </div>
 
@@ -79,7 +81,20 @@ export const Home = `
 </div>
 
 <div style="background:#fff; padding:24px 4% 32px; border-top:1px solid #f3f4f6;">
-  <div style="display:flex; justify-content:space-between; margin-bottom:16px;"><h2 style="font-size:15px; font-weight:800; margin:0;">FEATURED PRODUCTS</h2><span id="viewAllBtn" style="font-size:11px; font-weight:700; color:#6b7280; cursor:pointer;">VIEW ALL →</span></div>
+  <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; margin-bottom:8px;">
+    <h2 style="font-size:15px; font-weight:800; margin:0;">FEATURED PRODUCTS</h2>
+    <div style="display:flex; gap:8px; align-items:center;">
+      <select id="sortSelect" style="padding:7px 8px; border:1px solid #e5e7eb; border-radius:4px; font-size:11px; font-weight:600; outline:none;">
+        <option value="featured">Sort: Featured</option>
+        <option value="low">Price: Low to High</option>
+        <option value="high">Price: High to Low</option>
+        <option value="rating">Top Rated</option>
+      </select>
+      <span id="viewAllBtn" style="font-size:11px; font-weight:700; color:#6b7280; cursor:pointer;">VIEW ALL →</span>
+    </div>
+  </div>
+  <p id="resultCount" style="font-size:11px; color:#6b7280; margin:0 0 12px;"></p>
+  <p id="noResult" style="display:none; text-align:center; padding:30px; opacity:.6; font-size:13px;">No products found. Try another search or category.</p>
   <div id="products" style="display:grid; grid-template-columns:repeat(auto-fill,minmax(190px,1fr)); gap:16px;"></div>
 </div>
 
@@ -136,11 +151,18 @@ export const Home = `
 `
 
 let cachedProducts: any[] = []
+let activeCat = ''
+let searchQuery = ''
+let sortMode = 'featured'
 
 export function initHome(){
   const catEl = document.getElementById('categoryGrid')!
   const prodEl = document.getElementById('products')!
   const cartCount = document.getElementById('cart-count')!
+  const resultCount = document.getElementById('resultCount')
+  const noResult = document.getElementById('noResult')
+  const searchInput = document.getElementById('searchInput') as HTMLInputElement | null
+  const sortSelect = document.getElementById('sortSelect') as HTMLSelectElement | null
   const user = JSON.parse(localStorage.getItem('ayra_user')||'null')
   const profile = JSON.parse(localStorage.getItem('ayra_profile')||'null')
   const displayName = profile?.name || user?.name || user?.email || ''
@@ -177,14 +199,31 @@ export function initHome(){
     {n:'Auto', img:'https://images.unsplash.com/photo-1492144534655-ae79c964c9d7?w=200'},
   ]
   catEl.innerHTML=cats.map(c=>`
-    <div class="cat-card" data-cat="${c.n}" style="border:1px solid #e5e7eb; border-radius:8px; padding:10px; text-align:center; background:#fff; cursor:pointer;">
+    <div class="cat-card ${activeCat===c.n?'active':''}" data-cat="${c.n}" style="border:1px solid #e5e7eb; border-radius:8px; padding:10px; text-align:center; background:#fff; cursor:pointer;">
       <img src="${c.img}" style="height:42px; object-fit:contain;" />
       <div style="font-size:10px; font-weight:700; margin-top:8px;">${c.n}</div>
     </div>
   `).join('')
 
+  function applyFilters(){
+    let list = [...cachedProducts]
+    if(activeCat){
+      list = list.filter((p:any)=> (p.category||'').toLowerCase() === activeCat.toLowerCase())
+    }
+    if(searchQuery){
+      const q = searchQuery.toLowerCase()
+      list = list.filter((p:any)=> (p.name||'').toLowerCase().includes(q) || (p.category||'').toLowerCase().includes(q) || (p.description||'').toLowerCase().includes(q))
+    }
+    if(sortMode==='low') list.sort((a:any,b:any)=> a.price-b.price)
+    if(sortMode==='high') list.sort((a:any,b:any)=> b.price-a.price)
+    if(sortMode==='rating') list.sort((a:any,b:any)=> (b.rating||0)-(a.rating||0))
+    return list
+  }
+
   function renderProducts(list:any[]){
-    if(!list.length){ prodEl.innerHTML='<p style="opacity:.6; font-size:13px;">No products</p>'; return }
+    if(resultCount) resultCount.textContent = list.length ? `${list.length} product${list.length>1?'s':''}${activeCat?` in ${activeCat}`:''}${searchQuery?` for "${searchQuery}"`:''}` : ''
+    if(noResult) noResult.style.display = list.length ? 'none' : 'block'
+    if(!list.length){ prodEl.innerHTML=''; return }
     prodEl.innerHTML=list.map((p:any)=>`
       <div style="background:#fff; border:1px solid #e5e7eb; border-radius:8px; overflow:hidden;">
         <div style="height:170px; background:#f9fafb; display:flex; align-items:center; justify-content:center;"><img src="${p.image}" style="width:85%; height:85%; object-fit:contain;" /></div>
@@ -198,30 +237,74 @@ export function initHome(){
     `).join('')
   }
 
-  async function loadProducts(filter?:string){
+  function refresh(){ renderProducts(applyFilters()) }
+
+  function setCategory(cat:string){
+    activeCat = activeCat===cat ? '' : cat
+    document.querySelectorAll('.cat-card').forEach(el=>{
+      const e = el as HTMLElement
+      e.classList.toggle('active', e.dataset.cat===activeCat)
+    })
+    document.querySelectorAll('.top-cat').forEach(el=>{
+      const e = el as HTMLElement
+      const on = e.dataset.cat===activeCat
+      e.style.background = on ? '#111' : '#f3f4f6'
+      e.style.color = on ? '#fff' : '#111'
+    })
+    refresh()
+    document.getElementById('products')?.scrollIntoView({behavior:'smooth', block:'start'})
+  }
+
+  async function loadProducts(){
     prodEl.innerHTML = Array(8).fill(0).map(()=>`<div style="height:220px; background:#f3f4f6; border-radius:8px;"></div>`).join('')
     try{
       const r = await fetch('/products.json')
       const products = await r.json()
       cachedProducts = products.map((p:any)=>({...p, price: p.price < 5000 ? p.price*650 : p.price}))
-      let filtered = cachedProducts
-      if(filter) filtered = cachedProducts.filter((p:any)=> p.name.toLowerCase().includes(filter.toLowerCase()) || p.category.toLowerCase().includes(filter.toLowerCase()))
-      renderProducts(filtered)
+      refresh()
     }catch(e){ prodEl.innerHTML='Failed to load products' }
   }
   loadProducts()
 
   catEl.addEventListener('click',(e)=>{
     const c = (e.target as HTMLElement).closest('.cat-card') as HTMLElement
-    if(c?.dataset.cat) loadProducts(c.dataset.cat)
+    if(c?.dataset.cat) setCategory(c.dataset.cat)
   })
-  document.getElementById('viewAllCats')?.addEventListener('click',()=>loadProducts())
-  document.getElementById('viewAllBtn')?.addEventListener('click',()=>loadProducts())
-  document.getElementById('nav-market')?.addEventListener('click',()=>loadProducts())
+  document.querySelectorAll('.top-cat').forEach(el=>{
+    el.addEventListener('click', ()=> setCategory((el as HTMLElement).dataset.cat||''))
+  })
+
+  function clearAll(){
+    activeCat=''; searchQuery=''; sortMode='featured'
+    if(searchInput) searchInput.value=''
+    if(sortSelect) sortSelect.value='featured'
+    document.querySelectorAll('.cat-card').forEach(el=> (el as HTMLElement).classList.remove('active'))
+    document.querySelectorAll('.top-cat').forEach(el=>{ const e=el as HTMLElement; e.style.background='#f3f4f6'; e.style.color='#111' })
+    refresh()
+  }
+  document.getElementById('viewAllCats')?.addEventListener('click', clearAll)
+  document.getElementById('viewAllBtn')?.addEventListener('click', clearAll)
+  document.getElementById('nav-market')?.addEventListener('click',(e)=>{ e.preventDefault(); clearAll() })
+
+  // Live search - as you type
+  searchInput?.addEventListener('input', ()=>{
+    searchQuery = searchInput.value.trim()
+    refresh()
+  })
   document.getElementById('searchBtn')?.addEventListener('click',()=>{
-    const q = (document.getElementById('searchInput') as HTMLInputElement).value
-    loadProducts(q)
+    if(searchInput) searchQuery = searchInput.value.trim()
+    refresh()
+    document.getElementById('products')?.scrollIntoView({behavior:'smooth'})
   })
+  searchInput?.addEventListener('keydown',(e)=>{
+    if(e.key==='Enter'){ searchQuery = searchInput.value.trim(); refresh(); document.getElementById('products')?.scrollIntoView({behavior:'smooth'}) }
+  })
+
+  sortSelect?.addEventListener('change', ()=>{
+    sortMode = sortSelect.value
+    refresh()
+  })
+
   prodEl.addEventListener('click',(e)=>{
     const btn = (e.target as HTMLElement).closest('.add-cart') as HTMLElement
     if(btn){
