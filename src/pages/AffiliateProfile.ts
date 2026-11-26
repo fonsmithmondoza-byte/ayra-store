@@ -75,9 +75,47 @@ export const AffiliateProfile = `
 <div id="storyModal" class="modal-bg" style="background:rgba(0,0,0,.9);"><div style="width:360px; height:640px; background:#000; border-radius:10px; overflow:hidden; position:relative;"><div id="storyModalContent" style="width:100%; height:100%;"></div><div id="closeStoryModal" style="position:absolute; top:10px; right:10px; color:#fff; background:rgba(255,255,255,.2); width:30px; height:30px; border-radius:50%; display:flex; align-items:center; justify-content:center; cursor:pointer;">X</div></div></div>
 `
 
+// --- SUPABASE CONFIG - YOUR PROJECT ---
+const SUPABASE_URL = 'https://bidgkowyxeqztsdwacfm.supabase.co'
+const SUPABASE_KEY = 'sb_publishable_1cq7NSG7AVHrE-3vvUv3JA_Cf6DUvWt'
+const SB_HEADERS: any = { apikey: SUPABASE_KEY, Authorization: 'Bearer ' + SUPABASE_KEY, 'Content-Type': 'application/json', Prefer: 'return=representation' }
+
+async function sbGet(table: string, query: string){
+  try{ const r = await fetch(SUPABASE_URL + '/rest/v1/' + table + '?' + query, { headers: SB_HEADERS }); const j = await r.json(); return Array.isArray(j) ? j : [] }catch(e){ return [] }
+}
+async function sbInsert(table: string, body: any){
+  try{ const r = await fetch(SUPABASE_URL + '/rest/v1/' + table, { method:'POST', headers: SB_HEADERS, body: JSON.stringify(body) }); const j = await r.json(); return j }catch(e){ return null }
+}
+async function sbUpdate(table: string, query: string, body: any){
+  try{ await fetch(SUPABASE_URL + '/rest/v1/' + table + '?' + query, { method:'PATCH', headers: SB_HEADERS, body: JSON.stringify(body) }) }catch(e){}
+}
+async function sbUpload(file: File): Promise<string | null>{
+  try{
+    const name = Date.now() + '-' + file.name.replace(/[^a-zA-Z0-9.-]/g,'')
+    const r = await fetch(SUPABASE_URL + '/storage/v1/object/ayra-images/' + name, { method:'POST', headers:{ apikey: SUPABASE_KEY, Authorization:'Bearer '+SUPABASE_KEY, 'Content-Type': file.type }, body: file })
+    if(!r.ok) return null
+    return SUPABASE_URL + '/storage/v1/object/public/ayra-images/' + name
+  }catch(e){ return null }
+}
+function compressImage(file: File): Promise<File>{
+  return new Promise((resolve)=>{
+    if(!file.type.startsWith('image/')) return resolve(file)
+    const img = new Image(); const url = URL.createObjectURL(file)
+    img.onload = ()=>{
+      const canvas = document.createElement('canvas'); const max = 1000; let w = img.width, h = img.height
+      if(w > max){ h = h * max / w; w = max }
+      canvas.width = w; canvas.height = h; canvas.getContext('2d')!.drawImage(img,0,0,w,h)
+      canvas.toBlob((b)=>{ resolve(b ? new File([b], file.name, {type:'image/jpeg'}) : file) }, 'image/jpeg', 0.75)
+      URL.revokeObjectURL(url)
+    }
+    img.onerror = ()=> resolve(file); img.src = url
+  })
+}
+
 export function initAffiliateProfile(){
   const user = JSON.parse(localStorage.getItem('ayra_user') || 'null')
   const userName = user ? (user.name || user.email) : 'fonsmithmondoza'
+  const userId = (user && (user.id || user.email)) || userName
   const ref = userName.replace(/\s+/g,'').toLowerCase()
   const affLink = 'https://ayra-store.vercel.app/?ref=' + ref
 
@@ -95,43 +133,44 @@ export function initAffiliateProfile(){
 
   function $(id: string){ return document.getElementById(id)! }
 
-  $('profileName').textContent = profile.name
-  $('profileBio').textContent = profile.bio
-  ;( $('coverImg') as HTMLImageElement).src = profile.cover
-  ;( $('avatarImg') as HTMLImageElement).src = profile.avatar
-  ;( $('postAvatar') as HTMLImageElement).src = profile.avatar
-  ;( $('postInput') as HTMLInputElement).placeholder = "Whats on your mind, " + profile.name + "?"
+  function renderProfileUI(){
+    $('profileName').textContent = profile.name
+    $('profileBio').textContent = profile.bio
+    ;( $('coverImg') as HTMLImageElement).src = profile.cover
+    ;( $('avatarImg') as HTMLImageElement).src = profile.avatar
+    ;( $('postAvatar') as HTMLImageElement).src = profile.avatar
+    ;( $('postInput') as HTMLInputElement).placeholder = "Whats on your mind, " + profile.name + "?"
+  }
+  renderProfileUI()
 
-  function saveProfile(){
+  // Load profile from Supabase
+  sbGet('profiles', 'id=eq.' + encodeURIComponent(userId) + '&select=*').then((rows:any)=>{
+    if(rows[0]){ profile = { name: rows[0].name, bio: rows[0].bio, contact: rows[0].contact, cover: rows[0].cover, avatar: rows[0].avatar, affCode: rows[0].aff_code }; renderProfileUI(); try{ localStorage.setItem('ayra_profile', JSON.stringify(profile)) }catch(e){} }
+  })
+
+  async function saveProfile(){
     try{ localStorage.setItem('ayra_profile', JSON.stringify(profile)) }catch(e){}
     const existingUser = JSON.parse(localStorage.getItem('ayra_user') || 'null') || {}
     const updatedUser = { ...existingUser, name: profile.name, photo: profile.avatar, avatar: profile.avatar, email: existingUser.email || profile.name }
     try{ localStorage.setItem('ayra_user', JSON.stringify(updatedUser)) }catch(e){}
+    const body = { id: userId, name: profile.name, bio: profile.bio, contact: profile.contact, avatar: profile.avatar, cover: profile.cover, aff_code: profile.affCode }
+    const existing = await sbGet('profiles', 'id=eq.' + encodeURIComponent(userId) + '&select=id')
+    if(existing.length>0) await sbUpdate('profiles', 'id=eq.' + encodeURIComponent(userId), body)
+    else await sbInsert('profiles', body)
   }
 
   $('editCoverBtn').addEventListener('click', function(){ $('coverInput').click() })
-  $('coverInput').addEventListener('change', function(e: any){
+  $('coverInput').addEventListener('change', async function(e: any){
     var file = e.target.files[0]; if(!file) return
-    var r = new FileReader()
-    r.onload = function(ev: any){
-      profile.cover = ev.target.result
-      ;( $('coverImg') as HTMLImageElement).src = profile.cover
-      saveProfile()
-    }
-    r.readAsDataURL(file)
+    const url = await sbUpload(await compressImage(file)); if(!url) return alert('Upload failed - check bucket ayra-images is Public')
+    profile.cover = url; ( $('coverImg') as HTMLImageElement).src = profile.cover; await saveProfile()
   })
 
   $('editAvatarBtn').addEventListener('click', function(){ $('avatarInput').click() })
-  $('avatarInput').addEventListener('change', function(e: any){
+  $('avatarInput').addEventListener('change', async function(e: any){
     var file = e.target.files[0]; if(!file) return
-    var r = new FileReader()
-    r.onload = function(ev: any){
-      profile.avatar = ev.target.result
-      ;( $('avatarImg') as HTMLImageElement).src = profile.avatar
-      ;( $('postAvatar') as HTMLImageElement).src = profile.avatar
-      saveProfile()
-    }
-    r.readAsDataURL(file)
+    const url = await sbUpload(await compressImage(file)); if(!url) return alert('Upload failed')
+    profile.avatar = url; ( $('avatarImg') as HTMLImageElement).src = profile.avatar; ( $('postAvatar') as HTMLImageElement).src = profile.avatar; await saveProfile()
   })
 
   var editModal = $('editModal')
@@ -145,20 +184,22 @@ export function initAffiliateProfile(){
   function closeEdit(){ editModal.style.display = 'none' }
   $('editProfileBtn').addEventListener('click', openEdit)
   $('closeEditModal').addEventListener('click', closeEdit)
-  $('saveProfileBtn').addEventListener('click', function(){
+  $('saveProfileBtn').addEventListener('click', async function(){
     profile.name = ( $('editName') as HTMLInputElement).value || profile.name
     profile.bio = ( $('editBio') as HTMLTextAreaElement).value || profile.bio
     profile.contact = ( $('editContact') as HTMLInputElement).value || profile.contact
     profile.affCode = ( $('editAffCode') as HTMLInputElement).value || profile.affCode
-    saveProfile()
+    await saveProfile()
     location.reload()
   })
 
-  var stories: any[] = JSON.parse(localStorage.getItem('ayra_stories') || '[]')
-  var now = Date.now()
-  stories = stories.filter(function(s: any){ return now - s.time < 24*60*60*1000 })
-  try{ localStorage.setItem('ayra_stories', JSON.stringify(stories)) }catch(e){}
-
+  // STORIES - SUPABASE
+  var stories: any[] = []
+  async function loadStories(){
+    const rows = await sbGet('stories', 'owner_id=eq.' + encodeURIComponent(userId) + '&order=created_at.desc&select=*')
+    stories = rows.map((r:any)=>({ id: r.id, image: r.image, label: r.label || 'My Story', time: new Date(r.created_at).getTime() }))
+    renderStories()
+  }
   function renderStories(){
     var bar = $('storiesBar')
     var html = '<div id="createStoryCard" class="story-item" style="display:flex; flex-direction:column;"><div style="height:200px; flex:1;"><img src="' + profile.avatar + '" style="width:100%; height:100%; object-fit:cover;" /></div><div style="padding:10px; text-align:center; font-size:13px; font-weight:700; background:#fff;">Create Story</div></div>'
@@ -171,15 +212,10 @@ export function initAffiliateProfile(){
     if(createCard){
       createCard.addEventListener('click', function(){
         var input = document.createElement('input'); input.type='file'; input.accept='image/*,video/*'
-        input.onchange = function(e: any){
+        input.onchange = async function(e: any){
           var file = e.target.files[0]; if(!file) return
-          var r2 = new FileReader()
-          r2.onload = function(ev: any){
-            stories.unshift({ image: ev.target.result, label: 'My Story', time: Date.now() })
-            try{ localStorage.setItem('ayra_stories', JSON.stringify(stories)) }catch(e){}
-            renderStories()
-          }
-          r2.readAsDataURL(file)
+          const url = await sbUpload(await compressImage(file)); if(!url) return alert('Upload failed')
+          await sbInsert('stories', { owner_id: userId, image: url, label: 'My Story' }); loadStories()
         }
         input.click()
       })
@@ -193,14 +229,13 @@ export function initAffiliateProfile(){
       })
     })
   }
-  renderStories()
+  loadStories()
   $('closeStoryModal').addEventListener('click', function(){ $('storyModal').style.display='none' })
 
-  var posts: any[] = JSON.parse(localStorage.getItem('ayra_posts') || '[]')
+  // POSTS - SUPABASE
+  var posts: any[] = []
   var attachedProduct: any = null
   var modalImage: string | null = null
-
-  function savePosts(){ try{ localStorage.setItem('ayra_posts', JSON.stringify(posts)) }catch(e){ alert('Storage full - delete some old posts/photos') } }
 
   function getAllProducts(){
     const keys = ['ayra_products','seller_products','my_products','products','ayra_seller_products','sellerProducts']
@@ -215,6 +250,12 @@ export function initAffiliateProfile(){
     return { all, found }
   }
 
+  async function loadPosts(){
+    const rows = await sbGet('posts', 'owner_id=eq.' + encodeURIComponent(userId) + '&order=created_at.desc&select=*')
+    posts = rows.map((r:any)=>({ id: r.id, text: r.text, image: r.image, product: null, productId: r.product_id, time: new Date(r.created_at).getTime(), likes: r.likes||0, liked:false, shares: r.shares||0, comments: [], isReal: true }))
+    renderPosts()
+  }
+
   function getDisplayPosts(){
     const { all: products } = getAllProducts()
     const all = [...posts]
@@ -227,7 +268,7 @@ export function initAffiliateProfile(){
           product: { name: prod.name, image: prod.image, price: prod.price, affLink: affLink + '&product=' + prod.id },
           productId: prod.id,
           time: prod.createdAt ? new Date(prod.createdAt).getTime() : Date.now(),
-          likes: 0, liked: false, shares: 0, comments: []
+          likes: 0, liked: false, shares: 0, comments: [], isVirtual: true
         })
       }
     }
@@ -264,16 +305,21 @@ export function initAffiliateProfile(){
     }
     feed.innerHTML = out
     feed.querySelectorAll('.like-btn').forEach(function(el: any){
-      el.addEventListener('click', function(){
+      el.addEventListener('click', async function(){
         var idx = Number(el.getAttribute('data-idx')); var post = displayPosts[idx]
         if(post.liked){ post.likes--; post.liked=false } else { post.likes = (post.likes||0)+1; post.liked=true }
-        posts = displayPosts; savePosts(); renderPosts()
+        // ONLY update likes count in Supabase - never re-save photo, so NO storage full
+        if(post.id && post.isReal) await sbUpdate('posts', 'id=eq.' + post.id, { likes: post.likes })
+        if(post.id && post.isReal){ const found = posts.find((x:any)=>x.id===post.id); if(found){ found.likes = post.likes; found.liked = post.liked } }
+        renderPosts()
       })
     })
     feed.querySelectorAll('.share-btn').forEach(function(el: any){
-      el.addEventListener('click', function(){
-        var idx = Number(el.getAttribute('data-idx')); displayPosts[idx].shares = (displayPosts[idx].shares||0)+1; posts = displayPosts; savePosts(); renderPosts()
-        var link = displayPosts[idx].product ? displayPosts[idx].product.affLink : affLink
+      el.addEventListener('click', async function(){
+        var idx = Number(el.getAttribute('data-idx')); var post = displayPosts[idx]; post.shares = (post.shares||0)+1
+        if(post.id && post.isReal) await sbUpdate('posts', 'id=eq.' + post.id, { shares: post.shares })
+        renderPosts()
+        var link = post.product ? post.product.affLink : affLink
         navigator.clipboard.writeText(link); alert('Affiliate link copied!')
       })
     })
@@ -281,12 +327,12 @@ export function initAffiliateProfile(){
       el.addEventListener('keydown', function(ev: KeyboardEvent){
         if(ev.key==='Enter'){
           var idx = Number(el.getAttribute('data-idx')); var text = (el as HTMLInputElement).value.trim(); if(!text) return
-          displayPosts[idx].comments = displayPosts[idx].comments || []; displayPosts[idx].comments.push({ name: profile.name, text: text }); (el as HTMLInputElement).value=''; posts = displayPosts; savePosts(); renderPosts()
+          displayPosts[idx].comments = displayPosts[idx].comments || []; displayPosts[idx].comments.push({ name: profile.name, text: text }); (el as HTMLInputElement).value=''; renderPosts()
         }
       })
     })
   }
-  renderPosts()
+  loadPosts()
 
   var postModal = $('postModal')
   function openPostModal(){ postModal.style.display='flex' }
@@ -303,15 +349,12 @@ export function initAffiliateProfile(){
   $('postPhotoBtn').addEventListener('click', openPostModal)
   $('closePostModal').addEventListener('click', closePostModal)
   $('modalAddPhoto').addEventListener('click', function(){ $('modalFileInput').click() })
-  $('modalFileInput').addEventListener('change', function(e: any){
+  $('modalFileInput').addEventListener('change', async function(e: any){
     var file = e.target.files[0]; if(!file) return
-    var r = new FileReader()
-    r.onload = function(ev: any){
-      modalImage = ev.target.result
-      $('modalPreview').style.display='block'
-      $('modalPreview').innerHTML = '<img src="' + modalImage + '" style="width:100%; max-height:400px; object-fit:contain;" />'
-    }
-    r.readAsDataURL(file)
+    const url = await sbUpload(await compressImage(file)); if(!url) return alert('Upload failed - check bucket ayra-images is Public')
+    modalImage = url
+    $('modalPreview').style.display='block'
+    $('modalPreview').innerHTML = '<img src="' + modalImage + '" style="width:100%; max-height:400px; object-fit:contain;" />'
   })
   function pickProduct(){
     const myProducts = getAllProducts().all
@@ -344,12 +387,12 @@ export function initAffiliateProfile(){
   }
   $('postProductBtn').addEventListener('click', function(){ openPostModal(); setTimeout(pickProduct, 200) })
   $('modalAddProduct').addEventListener('click', pickProduct)
-  $('publishPostBtn').addEventListener('click', function(){
+  $('publishPostBtn').addEventListener('click', async function(){
     var text = ( $('modalText') as HTMLTextAreaElement).value.trim()
     if(!text && !modalImage && !attachedProduct){ alert('Write something'); return }
-    var newPost = { text: text, image: modalImage, product: attachedProduct, time: Date.now(), likes:0, liked:false, shares:0, comments:[] }
-    posts.unshift(newPost)
-    savePosts()
+    const inserted:any = await sbInsert('posts', { owner_id: userId, text: text, image: modalImage, product_id: null, likes: 0, shares: 0 })
+    if(Array.isArray(inserted) && inserted[0]) posts.unshift({ id: inserted[0].id, text: text, image: modalImage, product: attachedProduct, time: Date.now(), likes:0, liked:false, shares:0, comments:[], isReal: true })
+    else posts.unshift({ text: text, image: modalImage, product: attachedProduct, time: Date.now(), likes:0, liked:false, shares:0, comments:[], isVirtual: true })
     renderPosts()
     closePostModal()
   })
